@@ -1,0 +1,70 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Rol {
+  CLIENTE
+  ADMIN
+}
+
+enum EstadoTurno {
+  PENDIENTE
+  CONFIRMADO
+  COMPLETADO
+  CANCELADO
+}
+
+model Usuario {
+  id        Int       @id @default(autoincrement())
+  nombre    String
+  email     String    @unique
+  password  String
+  telefono  String?
+  rol       Rol       @default(CLIENTE)
+  mascotas  Mascota[]
+  turnos    Turno[]
+  creadoEn  DateTime  @default(now())
+}
+
+model Mascota {
+  id              Int      @id @default(autoincrement())
+  nombre          String
+  especie         String   // Perro, Gato, Ave, etc.
+  raza            String?
+  edad            Int?
+  peso            Float?
+  observaciones   String?
+  duenoId         Int
+  dueno           Usuario  @relation(fields: [duenoId], references: [id], onDelete: Cascade)
+  turnos          Turno[]
+  creadoEn        DateTime @default(now())
+}
+
+model Servicio {
+  id          Int      @id @default(autoincrement())
+  nombre      String   // Ej: Consulta General, Vacunación, Peluquería, Cirugía
+  descripcion String?
+  precio      Float
+  duracionMin Int      @default(30)
+  turnos      Turno[]
+}
+
+model Turno {
+  id          Int         @id @default(autoincrement())
+  fechaHora   DateTime
+  motivo      String?
+  estado      EstadoTurno @default(PENDIENTE)
+  notasVet    String?     // Diagnóstico o notas post-consulta del veterinario
+  usuarioId   Int
+  usuario     Usuario     @relation(fields: [usuarioId], references: [id])
+  mascotaId   Int
+  mascota     Mascota     @relation(fields: [mascotaId], references: [id], onDelete: Cascade)
+  servicioId  Int
+  servicio    Servicio    @relation(fields: [servicioId], references: [id])
+  creadoEn    DateTime    @default(now())
+}
