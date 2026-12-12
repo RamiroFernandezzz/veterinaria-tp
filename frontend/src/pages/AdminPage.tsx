@@ -1,87 +1,113 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import api from "../api";
+import AppointmentItem from "../components/AppointmentItem";
+import { control } from "../components/styles";
+import { Alert, Empty, Input, PageHeading } from "../components/UI";
+import { mensajeError } from "../lib/format";
 import type { EstadoTurno, Turno } from "../types";
+
+const ESTADOS: EstadoTurno[] = ["PENDIENTE", "CONFIRMADO", "COMPLETADO", "CANCELADO"];
 
 export default function AdminPage() {
   const [turnos, setTurnos] = useState<Turno[]>([]);
-  const [notasPorTurno, setNotasPorTurno] = useState<Record<number, string>>({});
+  const [cargando, setCargando] = useState(true);
+  const [filtro, setFiltro] = useState<EstadoTurno | "">("");
+  const [aviso, setAviso] = useState("");
+  const [error, setError] = useState("");
 
   async function cargarTurnos() {
     const { data } = await api.get<Turno[]>("/turnos");
     setTurnos(data);
-    const notasIniciales: Record<number, string> = {};
-    data.forEach((t) => {
-      notasIniciales[t.id] = t.notasVet || "";
-    });
-    setNotasPorTurno(notasIniciales);
   }
 
   useEffect(() => {
-    void api.get<Turno[]>("/turnos").then(({ data }) => {
-      setTurnos(data);
-      const notasIniciales: Record<number, string> = {};
-      data.forEach((t) => {
-        notasIniciales[t.id] = t.notasVet || "";
-      });
-      setNotasPorTurno(notasIniciales);
-    });
+    api
+      .get<Turno[]>("/turnos")
+      .then(({ data }) => setTurnos(data))
+      .catch(() => setError("No se pudo cargar la agenda de turnos"))
+      .finally(() => setCargando(false));
   }, []);
 
-  async function actualizarTurno(id: number, estado: EstadoTurno) {
-    await api.patch(`/turnos/${id}`, {
-      estado,
-      notasVet: notasPorTurno[id] ?? "",
-    });
-    cargarTurnos();
+  const visibles = useMemo(
+    () =>
+      turnos
+        .filter((t) => !filtro || t.estado === filtro)
+        .sort((a, b) => new Date(a.fechaHora).getTime() - new Date(b.fechaHora).getTime()),
+    [turnos, filtro],
+  );
+
+  async function handleActualizar(id: number, estado: EstadoTurno, notasVet?: string) {
+    setAviso("");
+    setError("");
+    try {
+      await api.patch(`/turnos/${id}`, {
+        estado,
+        notasVet: notasVet === undefined ? undefined : notasVet.trim() || null,
+      });
+      await cargarTurnos();
+      setAviso("Guardaste los cambios del turno.");
+    } catch (err) {
+      setError(mensajeError(err, "No se pudo actualizar el turno"));
+    }
   }
 
   return (
-    <div className="container">
-      <h2 style={{ marginBottom: "6px" }}>Panel Veterinario — Agenda de Turnos</h2>
-      <p style={{ color: "var(--text-muted)", marginBottom: "20px" }}>
-        Confirmá, completá o cancelá turnos y agregá observaciones clínicas para los dueños.
-      </p>
+    <>
+      <PageHeading
+        title="Panel Veterinario"
+        description="Consultá la agenda, actualizá el estado de los turnos y registrá tus notas."
+      />
 
-      <div className="list-stack">
-        {turnos.map((t) => (
-          <div key={t.id} className="card" style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
-              <div>
-                <strong style={{ fontSize: "1.08rem" }}>{t.servicio.nombre}</strong> — Mascota:{" "}
-                <strong>{t.mascota.nombre}</strong> ({t.mascota.especie})
-              </div>
-              <span className={`badge badge-${t.estado}`}>{t.estado}</span>
-            </div>
-
-            <div style={{ fontSize: "0.9rem", color: "var(--text-muted)" }}>
-              Dueño: <strong>{t.usuario?.nombre}</strong> ({t.usuario?.email}) · 📅{" "}
-              {new Date(t.fechaHora).toLocaleString("es-AR")}
-            </div>
-
-            {t.motivo && <div style={{ fontSize: "0.9rem" }}>Motivo: {t.motivo}</div>}
-
-            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center", marginTop: "4px" }}>
-              <input
-                className="input"
-                placeholder="Notas veterinarias / diagnóstico"
-                value={notasPorTurno[t.id] ?? ""}
-                onChange={(e) => setNotasPorTurno({ ...notasPorTurno, [t.id]: e.target.value })}
-                style={{ flex: 1, minWidth: "240px" }}
-              />
-              <button onClick={() => actualizarTurno(t.id, "CONFIRMADO")} className="btn btn-info btn-sm">
-                Confirmar
-              </button>
-              <button onClick={() => actualizarTurno(t.id, "COMPLETADO")} className="btn btn-success btn-sm">
-                Completar
-              </button>
-              <button onClick={() => actualizarTurno(t.id, "CANCELADO")} className="btn btn-danger btn-sm">
-                Cancelar
-              </button>
-            </div>
-          </div>
-        ))}
-        {turnos.length === 0 && <p style={{ color: "var(--text-muted)" }}>No hay turnos en el sistema.</p>}
+      <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-extrabold">Agenda de turnos</h2>
+          <p className="mt-1 text-sm text-muted" aria-live="polite">
+            {visibles.length} {visibles.length === 1 ? "turno" : "turnos"}
+          </p>
+        </div>
+        <div className="w-full sm:w-56">
+          <Input label="Filtrar por estado">
+            <select
+              className={control}
+              value={filtro}
+              onChange={(e) => setFiltro(e.target.value as EstadoTurno | "")}
+            >
+              <option value="">Todos los estados</option>
+              {ESTADOS.map((estado) => (
+                <option key={estado} value={estado}>
+                  {estado}
+                </option>
+              ))}
+            </select>
+          </Input>
+        </div>
       </div>
-    </div>
+
+      <div className="grid gap-3">
+        {aviso && <Alert kind="success">{aviso}</Alert>}
+        {error && <Alert kind="error">{error}</Alert>}
+
+        {cargando ? (
+          <p role="status" className="rounded-xl border border-line bg-white p-5 text-sm text-muted">
+            Cargando agenda...
+          </p>
+        ) : visibles.length ? (
+          visibles.map((turno) => (
+            <AppointmentItem
+              key={turno.id}
+              turno={turno}
+              admin
+              onActualizar={(estado, notas) => handleActualizar(turno.id, estado, notas)}
+            />
+          ))
+        ) : (
+          <Empty
+            icon="calendar"
+            title="No hay turnos para mostrar"
+            description="Probá con otro estado o revisá la agenda más tarde."
+          />
+        )}
+      </div>
+    </>
   );
 }

@@ -1,16 +1,18 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState } from "react";
 import api from "../api";
+import Icon from "../components/Icon";
+import PetForm from "../components/PetForm";
+import type { NuevaMascota } from "../components/PetForm";
+import { Alert, Button, Card, Empty, PageHeading } from "../components/UI";
+import { iconoEspecie, mensajeError } from "../lib/format";
 import type { Mascota } from "../types";
 
 export default function MascotasPage() {
   const [mascotas, setMascotas] = useState<Mascota[]>([]);
-  const [nombre, setNombre] = useState("");
-  const [especie, setEspecie] = useState("Perro");
-  const [raza, setRaza] = useState("");
-  const [edad, setEdad] = useState("");
-  const [peso, setPeso] = useState("");
-  const [observaciones, setObservaciones] = useState("");
-  const [mensaje, setMensaje] = useState("");
+  const [cargando, setCargando] = useState(true);
+  const [eliminandoId, setEliminandoId] = useState<number | null>(null);
+  const [aviso, setAviso] = useState("");
+  const [error, setError] = useState("");
 
   async function cargarMascotas() {
     const { data } = await api.get<Mascota[]>("/mascotas");
@@ -18,69 +20,107 @@ export default function MascotasPage() {
   }
 
   useEffect(() => {
-    void api.get<Mascota[]>("/mascotas").then(({ data }) => setMascotas(data));
+    api
+      .get<Mascota[]>("/mascotas")
+      .then(({ data }) => setMascotas(data))
+      .catch(() => setError("No se pudieron cargar tus mascotas"))
+      .finally(() => setCargando(false));
   }, []);
 
-  async function handleCrear(e: FormEvent) {
-    e.preventDefault();
-    setMensaje("");
-    await api.post("/mascotas", { nombre, especie, raza, edad, peso, observaciones });
-    setNombre("");
-    setRaza("");
-    setEdad("");
-    setPeso("");
-    setObservaciones("");
-    setMensaje("Mascota registrada correctamente.");
-    cargarMascotas();
+  async function handleAgregar(datos: NuevaMascota) {
+    setAviso("");
+    setError("");
+    try {
+      await api.post("/mascotas", datos);
+      await cargarMascotas();
+      setAviso(`Agregaste a ${datos.nombre}.`);
+    } catch (err) {
+      throw new Error(mensajeError(err, "No se pudo registrar la mascota"));
+    }
   }
 
-  async function handleEliminar(id: number) {
-    await api.delete(`/mascotas/${id}`);
-    cargarMascotas();
+  async function handleEliminar(mascota: Mascota) {
+    setEliminandoId(mascota.id);
+    setAviso("");
+    setError("");
+    try {
+      await api.delete(`/mascotas/${mascota.id}`);
+      await cargarMascotas();
+      setAviso(`Eliminaste a ${mascota.nombre}.`);
+    } catch (err) {
+      setError(mensajeError(err, "No se pudo eliminar la mascota"));
+    } finally {
+      setEliminandoId(null);
+    }
   }
 
   return (
-    <div className="container">
-      <h2 style={{ marginBottom: "6px" }}>Mis mascotas</h2>
-      <p style={{ color: "var(--text-muted)", marginBottom: "20px" }}>
-        Administrá las fichas de tus mascotas para sacar turnos más rápido.
-      </p>
+    <>
+      <PageHeading
+        title="Mis Mascotas"
+        description="Cargá los datos de tus mascotas para tenerlos a mano cuando reserves un turno."
+      />
 
-      {mensaje && <div className="alert-success">{mensaje}</div>}
+      {aviso && (
+        <div className="mb-5">
+          <Alert kind="success">{aviso}</Alert>
+        </div>
+      )}
+      {error && (
+        <div className="mb-5">
+          <Alert kind="error">{error}</Alert>
+        </div>
+      )}
 
-      <form onSubmit={handleCrear} className="form-panel">
-        <input className="input" placeholder="Nombre *" value={nombre} onChange={(e) => setNombre(e.target.value)} required />
-        <input className="input" placeholder="Especie (Perro, Gato...) *" value={especie} onChange={(e) => setEspecie(e.target.value)} required />
-        <input className="input" placeholder="Raza" value={raza} onChange={(e) => setRaza(e.target.value)} />
-        <input className="input" type="number" placeholder="Edad (años)" value={edad} onChange={(e) => setEdad(e.target.value)} />
-        <input className="input" type="number" step="0.1" placeholder="Peso (kg)" value={peso} onChange={(e) => setPeso(e.target.value)} />
-        <input className="input" placeholder="Observaciones" value={observaciones} onChange={(e) => setObservaciones(e.target.value)} />
-        <button type="submit" className="btn btn-primary">
-          + Agregar mascota
-        </button>
-      </form>
+      <div className="grid items-start gap-5 md:grid-cols-[1fr_1fr]">
+        <PetForm onAgregar={handleAgregar} />
 
-      <div className="list-stack">
-        {mascotas.map((m) => (
-          <div key={m.id} className="list-item">
-            <div>
-              <strong style={{ fontSize: "1.05rem" }}>🐶 {m.nombre}</strong>{" "}
-              <span style={{ color: "var(--text-muted)" }}>
-                — {m.especie} {m.raza ? `(${m.raza})` : ""}
-              </span>
-              <div style={{ fontSize: "0.9rem", color: "var(--text-muted)", marginTop: "4px" }}>
-                {m.edad !== null ? `Edad: ${m.edad} años · ` : ""}
-                {m.peso !== null ? `Peso: ${m.peso} kg · ` : ""}
-                {m.observaciones || "Sin observaciones"}
-              </div>
-            </div>
-            <button onClick={() => handleEliminar(m.id)} className="btn btn-danger btn-sm">
-              Eliminar
-            </button>
-          </div>
-        ))}
-        {mascotas.length === 0 && <p style={{ color: "var(--text-muted)" }}>Todavía no cargaste mascotas.</p>}
+        <section className="grid gap-3">
+          <h2 className="text-xl font-extrabold">Tus mascotas</h2>
+          {cargando ? (
+            <p role="status" className="rounded-xl border border-line bg-white p-5 text-sm text-muted">
+              Cargando mascotas...
+            </p>
+          ) : mascotas.length ? (
+            mascotas.map((m) => (
+              <Card key={m.id} className="flex flex-wrap items-start justify-between gap-3 p-4">
+                <div className="flex min-w-0 items-start gap-3">
+                  <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-teal-50 text-deep">
+                    <Icon name={iconoEspecie(m.especie)} size={24} />
+                  </span>
+                  <div className="min-w-0 text-sm leading-6 break-words text-muted">
+                    <h3 className="text-base font-extrabold text-ink">{m.nombre}</h3>
+                    <p>
+                      {[
+                        m.especie,
+                        m.raza,
+                        m.edad !== null && m.edad !== undefined && `${m.edad} ${m.edad === 1 ? "año" : "años"}`,
+                        m.peso !== null && m.peso !== undefined && `${m.peso} kg`,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </p>
+                    {m.observaciones && <p>{m.observaciones}</p>}
+                  </div>
+                </div>
+                <Button
+                  variant="danger"
+                  loading={eliminandoId === m.id}
+                  aria-label={`Eliminar a ${m.nombre}`}
+                  onClick={() => handleEliminar(m)}
+                >
+                  Eliminar
+                </Button>
+              </Card>
+            ))
+          ) : (
+            <Empty
+              title="Todavía no cargaste mascotas"
+              description="Agregá tu primera mascota para poder reservar un turno."
+            />
+          )}
+        </section>
       </div>
-    </div>
+    </>
   );
 }

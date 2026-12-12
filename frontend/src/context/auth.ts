@@ -5,8 +5,8 @@ export interface AuthContextType {
   usuario: Usuario | null;
   token: string | null;
   cargando: boolean;
-  login: (email: string, password: string) => Promise<void>;
-  registro: (nombre: string, email: string, password: string, telefono?: string) => Promise<void>;
+  login: (email: string, password: string) => Promise<Usuario>;
+  registro: (nombre: string, email: string, password: string, telefono?: string) => Promise<Usuario>;
   logout: () => void;
 }
 

@@ -23,8 +23,8 @@ router.post("/", verificarToken, soloAdmin, async (req: Request, res: Response) 
       duracionMin?: number | string;
     };
 
-    if (!nombre || precio === undefined) {
-      return res.status(400).json({ error: "Nombre y precio son obligatorios" });
+    if (!nombre || precio === undefined || precio === "" || Number(precio) < 0 || Number.isNaN(Number(precio))) {
+      return res.status(400).json({ error: "Nombre y un precio válido son obligatorios" });
     }
 
     const servicio = await prisma.servicio.create({
@@ -52,6 +52,10 @@ router.put("/:id", verificarToken, soloAdmin, async (req: Request, res: Response
       duracionMin?: number | string;
     };
 
+    if (!nombre || precio === undefined || precio === "" || Number(precio) < 0 || Number.isNaN(Number(precio))) {
+      return res.status(400).json({ error: "Nombre y un precio válido son obligatorios" });
+    }
+
     const servicio = await prisma.servicio.update({
       where: { id },
       data: {
@@ -63,6 +67,9 @@ router.put("/:id", verificarToken, soloAdmin, async (req: Request, res: Response
     });
     res.json(servicio);
   } catch (err) {
+    if ((err as { code?: string }).code === "P2025") {
+      return res.status(404).json({ error: "Servicio no encontrado" });
+    }
     console.error(err);
     res.status(500).json({ error: "Error al actualizar servicio" });
   }
@@ -74,6 +81,13 @@ router.delete("/:id", verificarToken, soloAdmin, async (req: Request, res: Respo
     await prisma.servicio.delete({ where: { id } });
     res.json({ mensaje: "Servicio eliminado" });
   } catch (err) {
+    const code = (err as { code?: string }).code;
+    if (code === "P2025") {
+      return res.status(404).json({ error: "Servicio no encontrado" });
+    }
+    if (code === "P2003") {
+      return res.status(409).json({ error: "No se puede eliminar: el servicio tiene turnos asociados" });
+    }
     console.error(err);
     res.status(500).json({ error: "Error al eliminar servicio" });
   }

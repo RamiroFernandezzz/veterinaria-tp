@@ -37,6 +37,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     localStorage.setItem("token", data.token);
     setToken(data.token);
     setUsuario(data.usuario);
+    return data.usuario;
   }
 
   async function registro(nombre: string, email: string, password: string, telefono?: string) {
@@ -49,6 +50,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     localStorage.setItem("token", data.token);
     setToken(data.token);
     setUsuario(data.usuario);
+    return data.usuario;
   }
 
   function logout() {

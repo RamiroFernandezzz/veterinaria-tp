@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Navigate } from "react-router-dom";
+import { Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "../context/auth";
 import type { Rol } from "../types";
 
@@ -10,9 +10,19 @@ interface Props {
 
 export default function RutaProtegida({ children, rolRequerido }: Props) {
   const { usuario, cargando } = useAuth();
+  const location = useLocation();
 
-  if (cargando) return <p style={{ padding: "24px" }}>Cargando sesión...</p>;
-  if (!usuario) return <Navigate to="/login" replace />;
+  if (cargando) {
+    return (
+      <p role="status" className="py-10 text-center text-sm text-muted">
+        Cargando sesión...
+      </p>
+    );
+  }
+  // Sin sesión: va al login y, al ingresar, vuelve a la pantalla que quería abrir.
+  if (!usuario) {
+    return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
+  }
   if (rolRequerido && usuario.rol !== rolRequerido) return <Navigate to="/" replace />;
 
   return <>{children}</>;
